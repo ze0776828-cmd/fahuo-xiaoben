@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>发货小本</title>
+<meta name="claude:search" content="An offline order and shipping notebook for a phone, in Chinese. Paste a chat message and it picks out the name, phone, address, goods and amount, then tracks each order from waiting to shipped. Kraft-paper background with white waybill-style labels. Also called 发货记录, order tracker, shipping log.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="format-detection" content="telephone=no,address=no">
+<meta name="theme-color" content="#d8b283">
+<!--PWA-->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="发货小本">
+<style>
+/* 牛皮纸箱 + 白色快递面单；黑粗线、圆珠笔蓝、发货红章 */
+:root{color-scheme:light;--kraft:#d8b283;--tape:#e9cfa6;--paper:#fffdf9;--ink:#20160b;--dim:#6a563b;--rule:#20160b;--hair:#e2d8c8;--blue:#1c3fb7;--on:#fff;--red:#b4231a;--bar:#2a1d0f;--warn:#fff0c9}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--kraft:#2a1f13;--tape:#4a3822;--paper:#3a2c1c;--ink:#f7ecdb;--dim:#cbb596;--rule:#f7ecdb;--hair:#57442d;--blue:#a9bbff;--on:#141b3a;--red:#ff9a8f;--bar:#150e07;--warn:#5c4517}}
+:root[data-theme=dark]{color-scheme:dark;--kraft:#2a1f13;--tape:#4a3822;--paper:#3a2c1c;--ink:#f7ecdb;--dim:#cbb596;--rule:#f7ecdb;--hair:#57442d;--blue:#a9bbff;--on:#141b3a;--red:#ff9a8f;--bar:#150e07;--warn:#5c4517}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--kraft);color:var(--ink);font:16px/1.5 -apple-system,"PingFang SC","HarmonyOS Sans SC","MiSans","Noto Sans SC","Microsoft YaHei",sans-serif;overflow-x:hidden;padding:0 0 calc(84px + env(safe-area-inset-bottom,0px))}
+[hidden]{display:none!important}
+button,input,textarea,select{font:inherit;color:inherit}
+button{min-height:44px;border:0;border-radius:6px;padding:0 14px;background:none;font-weight:600;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.go{background:var(--blue);color:var(--on)}.line{box-shadow:inset 0 0 0 1.5px var(--ink)}.text{padding:0 6px;text-decoration:underline;text-underline-offset:4px}
+.wrap{max-width:680px;margin:auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.grow{flex:1}
+.paper{background:var(--paper);border-radius:4px;box-shadow:0 2px 0 rgba(60,35,5,.28)}
+h2{font-size:20px;line-height:1.2;margin:26px 0 12px}
+small,.dim{color:var(--dim);font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{padding:calc(14px + env(safe-area-inset-top,0px)) 0 14px}
+header .wrap{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+h1{font-size:32px;line-height:1.05;margin:0;font-weight:800;letter-spacing:.01em}
+#tally{margin:0;font-weight:600;text-align:right;line-height:1.05}#tally b{font-size:32px;font-weight:800;font-variant-numeric:tabular-nums}
+#demo{margin:0 0 12px;padding:8px 12px;background:var(--warn);border-radius:4px;font-size:14px}
+</style>
+<header><div class="wrap"><h1>发货小本</h1><p id="tally">待发 <b>0</b> 单</p></div></header>
+
+<main class="wrap">
+<noscript><p class="paper" style="padding:14px">这个预览里小本动不了。安卓请用 Chrome 打开这个文件；iPhone 要用网址装到主屏幕。</p></noscript>
+<p id="demo" hidden>这是试用页，数据可能留不住。先别录真实客户，装到手机后再正式用。</p>
+
+<style>
+.box{position:relative;padding:26px 14px 14px}
+.box::before{content:"";position:absolute;top:-9px;left:50%;width:128px;height:26px;margin-left:-64px;background:var(--tape);opacity:.94}
+#src{display:block;width:100%;height:190px;border:0;border-bottom:1.5px solid var(--rule);background:none;resize:vertical;font-size:17px;line-height:1.6;padding:0 0 8px;outline:0;border-radius:0}
+#src.has{height:120px}
+#src::placeholder{color:var(--dim);opacity:1}
+.box .row{margin-top:12px}
+.box .go{flex:1;min-height:52px;font-size:18px}
+</style>
+<section id="v-add">
+  <div class="paper box">
+    <textarea id="src" aria-label="粘贴聊天消息" placeholder="把聊天里的订单粘到这里，几条一起粘也行。&#10;只写商品名也可以，没写数量就算 1 件。&#10;&#10;发货后，把带单号的消息粘进来，会自动对上订单。"></textarea>
+    <div class="row"><button class="go" id="paste">粘贴</button><button class="line" id="manual">手动记</button></div>
+    <div class="row" id="under"><button class="text" id="sample">看个例子</button><button class="text" id="wipe" hidden>清空</button></div>
+  </div>
+  <div id="found" aria-live="polite"></div>
+</section>
+
+<style>
+.tabs{display:flex;gap:4px;margin-bottom:12px}.tabs button{flex:1;padding:0 4px}.tabs [aria-pressed=true]{background:var(--ink);color:var(--kraft)}
+#q{width:100%;min-height:46px;border:0;border-radius:4px;padding:0 14px;background:var(--paper);margin-bottom:12px}
+.bill{margin-bottom:14px;overflow:hidden;position:relative}
+.bill .who{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:12px 14px 10px;border-bottom:1.5px solid var(--rule)}
+.bill .tag{width:38px;height:38px;border-radius:50%;background:var(--ink);color:var(--paper);display:grid;place-items:center;font-weight:800;font-size:19px}
+.bill .who strong{font-size:20px;line-height:1.2;display:block;overflow-wrap:anywhere}.bill .who span{font-variant-numeric:tabular-nums}
+.bill .who time{color:var(--dim);font-size:14px}
+.bill .addr{margin:0;padding:10px 14px;border-bottom:1px solid var(--hair);overflow-wrap:anywhere}
+.bill ul{list-style:none;margin:0;padding:10px 14px 4px}.bill li{display:flex;justify-content:space-between;gap:12px;font-weight:600;font-size:17px;padding:2px 0}.bill li b{white-space:nowrap}
+.bill .more{margin:0;padding:0 14px 8px;font-size:15px;color:var(--dim);overflow-wrap:anywhere}
+.bill .acts{display:flex;gap:8px;padding:6px 14px 14px}.bill .acts button{padding:0 12px}.bill .acts .go{flex:1}
+.bill .trk{margin:0;padding:10px 14px;border-top:1.5px dashed var(--hair);font-variant-numeric:tabular-nums;font-weight:600;overflow-wrap:anywhere}
+.sent .tag{background:none;color:var(--red);box-shadow:inset 0 0 0 2.5px var(--red);transform:rotate(-12deg)}
+.empty{padding:34px 20px;text-align:center}.empty p{margin:0 0 14px}
+</style>
+<section id="v-ship" hidden>
+  <div class="tabs" role="group" aria-label="订单状态"><button data-st="todo" aria-pressed="true">待发</button><button data-st="sent" aria-pressed="false">已发</button><button data-st="all" aria-pressed="false">全部</button></div>
+  <input id="q" type="search" placeholder="搜姓名、电话、商品、单号" aria-label="搜索订单" autocomplete="off">
+  <div id="list"></div>
+</section>
+
+<style>
+.good{display:block;width:100%;text-align:left;padding:14px;margin-bottom:10px;height:auto;font-weight:400}
+.good .t{display:flex;justify-content:space-between;align-items:baseline;gap:12px}.good .t strong{font-size:18px;overflow-wrap:anywhere}.good .t b{font-size:26px;line-height:1;font-weight:800;white-space:nowrap}
+.good i{display:block;height:10px;background:var(--ink);margin:8px 0 6px;min-width:3px}
+</style>
+<section id="v-goods" hidden><h2 style="margin-top:4px">待发订单要备的货</h2><div id="goods"></div></section>
+
+<style>
+.job{padding:16px 14px;margin-bottom:14px}.job h3{margin:0 0 4px;font-size:18px}.job p{margin:0 0 12px;font-size:15px;color:var(--dim)}
+.job .row button{flex:1 1 130px}
+#sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:14px 0;margin-bottom:14px;text-align:center}#sum b{display:block;font-size:26px;line-height:1.15;font-weight:800;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}#sum span+span,#sum div+div{border-left:1px solid var(--hair)}
+.danger{color:var(--red);box-shadow:inset 0 0 0 1.5px var(--red)}
+</style>
+<section id="v-data" hidden>
+  <div class="paper" id="sum"></div>
+  <div class="paper job"><h3>导出表格</h3><p>每单一行，Excel 和 WPS 都能打开。</p><div class="row"><button class="go" id="csv">导出全部</button><button class="line" id="csvm">只导本月</button></div></div>
+  <div class="paper job"><h3>备份</h3><p id="bk"></p><div class="row"><button class="go" id="save">备份一份</button><button class="line" id="load">从备份恢复</button></div><input type="file" id="file" accept=".json,.txt,application/json,text/plain" hidden></div>
+  <div class="paper job"><h3>清理</h3><p>只删你选的部分。删之前最好先备份。</p><div class="row"><button class="danger" id="clr1">删 90 天前已发</button><button class="danger" id="clr2">全部清空</button></div></div>
+</section>
+</main>
+
+<style>
+nav{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--bar);padding:6px max(8px,env(safe-area-inset-left,0px)) calc(6px + env(safe-area-inset-bottom,0px))}
+nav div{max-width:680px;margin:auto;display:flex}
+nav button{flex:1;color:#e9d5b5;padding:4px 0;min-height:54px;font-size:13px;font-weight:600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+nav [aria-current=page]{background:#d8b283;color:#20160b}
+nav button:focus-visible{outline-color:#fff;outline-offset:-3px}
+</style>
+<nav aria-label="页面"><div>
+<button data-v="add" aria-current="page"><svg viewBox="0 0 24 24"><path d="M8 4h8v4H8zM8 6H5v15h14V6h-3M12 11v7M8.5 14.500h7"/></svg>录单</button>
+<button data-v="ship"><svg viewBox="0 0 24 24"><path d="M2 6h12v11H2zM14 10h4l4 4v3h-8z"/><circle cx="7" cy="18.500" r="2"/><circle cx="17.500" cy="18.500" r="2"/></svg>发货</button>
+<button data-v="goods"><svg viewBox="0 0 24 24"><path d="M3 8l9-5 9 5v9l-9 5-9-5zM3 8l9 5 9-5M12 13v9"/></svg>备货</button>
+<button data-v="data"><svg viewBox="0 0 24 24"><path d="M12 3v11M8 10l4 4 4-4M4 15v5h16v-5"/></svg>导出</button>
+</div></nav>
+
+<style>
+dialog{border:0;padding:0;width:min(560px,calc(100vw - 20px));max-height:88vh;overflow:auto;background:var(--paper);color:var(--ink);border-radius:6px;margin:auto}
+dialog::backdrop{background:rgba(25,14,3,.62)}
+dialog form{padding:18px 16px 16px}dialog h2{margin:0 0 14px}
+.f{display:block;margin-bottom:12px}.f>span{display:block;font-size:14px;font-weight:600;margin-bottom:4px}
+.f input,.f textarea,.f select{display:block;width:100%;min-height:46px;padding:9px 11px;border:1.5px solid var(--dim);border-radius:4px;background:transparent;font-size:16px;line-height:1.45}
+.f select option{color:#20160b;background:#fff}
+.f textarea{resize:vertical}.f .miss{border:2px solid var(--red)}
+.it{display:flex;align-items:center;gap:6px;margin-bottom:8px}.it .n{flex:1}.it .q{width:46px;text-align:center;padding-inline:2px}.it .n,.it .q{min-height:46px;padding-block:8px;border:1.5px solid var(--dim);border-radius:4px;background:transparent;font-size:16px}.it .n{padding-inline:11px;font-weight:600}
+.it button{flex:none;width:44px;padding:0;font-size:22px;line-height:1;box-shadow:inset 0 0 0 1.5px var(--dim)}.it span{flex:none;font-weight:600}
+.goodsbox{margin-bottom:10px}.goodsbox>b{display:block;font-size:14px;font-weight:600;margin-bottom:4px}
+.contact>summary{min-height:44px;line-height:44px;font-size:15px;font-weight:600;color:var(--ink)}
+.f input::placeholder,.f textarea::placeholder{color:var(--dim);opacity:.8}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:10px}
+.chips{display:flex;gap:8px;overflow-x:auto;margin:-4px 0 12px;padding-bottom:4px}.chips button{flex:none;font-size:14px;box-shadow:inset 0 0 0 1px var(--dim)}
+.draft{padding:14px 14px 4px;margin-bottom:14px}.draft .hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-weight:700}.draft .hd label{display:flex;align-items:center;gap:8px;min-height:44px}.draft .hd input{width:22px;height:22px;accent-color:var(--blue)}
+.draft.off .in{opacity:.45}
+.tip{margin:0 0 12px;padding:8px 10px;background:var(--warn);font-size:14px;border-radius:4px;overflow-wrap:anywhere}
+#keep{position:sticky;bottom:calc(76px + env(safe-area-inset-bottom,0px));width:100%;min-height:54px;font-size:18px;box-shadow:0 0 0 6px var(--kraft);z-index:2}
+details{margin:0 0 12px}summary{min-height:36px;cursor:pointer;color:var(--dim);font-size:14px}details pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:14px;margin:4px 0}
+#toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:9;background:var(--ink);color:var(--paper);padding:4px 6px 4px 16px;border-radius:6px;display:flex;align-items:center;gap:6px;width:max-content;max-width:calc(100vw - 24px);min-height:48px;font-size:15px}
+#toast button{text-decoration:underline;text-underline-offset:4px;padding:0 12px}
+</style>
+<dialog id="dlg" aria-labelledby="dt"></dialog>
+<div id="toast" role="status" hidden></div>
+
+<script id="parser">
+// 识别引擎：把聊天文字变成订单。纯函数，不碰页面。
+const P = (() => {
+  const HAN = '\\u4e00-\\u9fa5';
+  const SUR = '赵钱孙李周吴郑王冯陈褚卫蒋沈韩杨朱秦尤许何吕施张孔曹严华金魏陶姜戚谢邹喻柏窦章苏潘葛奚范彭郎鲁韦昌马苗凤方俞任袁柳鲍史唐费廉岑薛雷贺倪汤滕殷罗毕郝邬安常傅卞齐康伍余顾孟黄穆萧尹姚邵湛汪祁毛狄米贝臧戴谈宋庞熊纪舒屈项祝董梁杜阮蓝闵席季麻贾娄江童颜郭梅盛林刁钟徐邱骆高夏蔡田樊胡凌霍虞万柯管卢莫房裘缪丁宣邓郁杭洪包左石崔吉龚程邢裴陆荣翁甄封储靳段焦巴牧隗侯班仲伊宫宁仇栾甘武符刘景詹龙叶司黎薄白蒲赖卓蔺蒙池乔闻翟谭姬申冉桑桂牛边燕尚温庄晏柴瞿阎慕连茹习艾鱼容向古易廖耿欧聂关荆肖曾游岳帅涂于覃';
+  const SUR2 = '欧阳|上官|司马|诸葛|东方|皇甫|尉迟|公孙|慕容|司徒|令狐|夏侯|端木';
+  const PROV = '北京|天津|上海|重庆|河北|山西|辽宁|吉林|黑龙江|江苏|浙江|安徽|福建|江西|山东|河南|湖北|湖南|广东|海南|四川|贵州|云南|陕西|甘肃|青海|台湾|内蒙古|广西|西藏|宁夏|新疆|香港|澳门';
+  const CITY = '石家庄|唐山|秦皇岛|邯郸|邢台|保定|张家口|承德|沧州|廊坊|衡水|太原|大同|阳泉|长治|晋城|朔州|晋中|运城|忻州|临汾|吕梁|呼和浩特|包头|乌海|赤峰|通辽|鄂尔多斯|呼伦贝尔|沈阳|大连|鞍山|抚顺|本溪|丹东|锦州|营口|阜新|辽阳|盘锦|铁岭|朝阳|葫芦岛|长春|四平|辽源|通化|白山|松原|白城|哈尔滨|齐齐哈尔|鸡西|鹤岗|双鸭山|大庆|伊春|佳木斯|七台河|牡丹江|黑河|绥化|南京|无锡|徐州|常州|苏州|南通|连云港|淮安|盐城|扬州|镇江|泰州|宿迁|杭州|宁波|温州|嘉兴|湖州|绍兴|金华|衢州|舟山|台州|丽水|合肥|芜湖|蚌埠|淮南|马鞍山|淮北|铜陵|安庆|黄山|滁州|阜阳|宿州|六安|亳州|池州|宣城|福州|厦门|莆田|三明|泉州|漳州|南平|龙岩|宁德|南昌|景德镇|萍乡|九江|新余|鹰潭|赣州|吉安|宜春|抚州|上饶|济南|青岛|淄博|枣庄|东营|烟台|潍坊|济宁|泰安|威海|日照|临沂|德州|聊城|滨州|菏泽|郑州|开封|洛阳|平顶山|安阳|鹤壁|新乡|焦作|濮阳|许昌|漯河|三门峡|南阳|商丘|信阳|周口|驻马店|武汉|黄石|十堰|宜昌|襄阳|鄂州|荆门|孝感|荆州|黄冈|咸宁|随州|恩施|长沙|株洲|湘潭|衡阳|邵阳|岳阳|常德|张家界|益阳|郴州|永州|怀化|娄底|广州|韶关|深圳|珠海|汕头|佛山|江门|湛江|茂名|肇庆|惠州|梅州|汕尾|河源|阳江|清远|东莞|中山|潮州|揭阳|云浮|南宁|柳州|桂林|梧州|北海|防城港|钦州|贵港|玉林|百色|贺州|河池|来宾|崇左|海口|三亚|成都|自贡|攀枝花|泸州|德阳|绵阳|广元|遂宁|内江|乐山|南充|眉山|宜宾|广安|达州|雅安|巴中|资阳|贵阳|六盘水|遵义|安顺|毕节|铜仁|昆明|曲靖|玉溪|保山|昭通|丽江|普洱|临沧|大理|拉萨|西安|铜川|宝鸡|咸阳|渭南|延安|汉中|榆林|安康|商洛|兰州|嘉峪关|金昌|白银|天水|武威|张掖|平凉|酒泉|庆阳|定西|陇南|西宁|银川|石嘴山|吴忠|固原|中卫|乌鲁木齐|克拉玛依|昆山|义乌|常熟|江阴|慈溪|晋江';
+  const UNIT = '个|件|盒|袋|包|瓶|罐|箱|公斤|千克|斤|kg|克|g|套|条|双|支|只|本|张|份|块|片|串|把|束|盆|株|桶|提|板|枚|颗|粒|杯|碗|对|台|顶|副|组|打|卷|根|朵|筐|篮|扎|排|单';
+  const WEIGHT = /^(公斤|千克|斤|kg|克|g)$/i;
+  const NUMC = '半一二两俩三四五六七八九十';
+  const COUR = ['顺丰', '中通', '圆通', '申通', '韵达', '极兔', '京东', '邮政', 'EMS', '德邦', '菜鸟', '丹鸟', '百世'];
+  const PH = '\u0001', re = (s, f) => new RegExp(s, f);
+  const has = (s, r) => r.test(s);
+
+  function norm(s) {
+    return String(s || '')
+      .replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\ufe0f]/g, '')
+      .replace(/[\uff01-\uff5e]/g, c => '，；：！？（）'.includes(c) ? c : String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+      .replace(/\p{Extended_Pictographic}/gu, ' ').replace(/[\u3000\u00a0]/g, ' ').replace(/\r\n?/g, '\n');
+  }
+  function cnNum(s) {
+    if (/^\d/.test(s)) return parseFloat(s);
+    const D = { 半: .5, 一: 1, 二: 2, 两: 2, 俩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
+    const m = s.match(/^([一二两三四五六七八九])?十([一二三四五六七八九])?$/);
+    if (m) return (m[1] ? D[m[1]] : 1) * 10 + (m[2] ? D[m[2]] : 0);
+    return D[s];
+  }
+
+  // ---------- 快递单号 ----------
+  const TRK = /(^|[^A-Za-z0-9])([A-Za-z]{2,4}\d{0,3}[A-Za-z]?\d{8,18}(?:[A-Za-z]{2})?|\d{12,20})(?![A-Za-z0-9])/;
+  function courierOf(no, text) {
+    const w = COUR.find(c => String(text || '').toUpperCase().includes(c));
+    if (w) return w;
+    const p = String(no || '').toUpperCase();
+    return /^SF/.test(p) ? '顺丰' : /^YT/.test(p) ? '圆通' : /^JT/.test(p) ? '极兔' : /^JD/.test(p) ? '京东' : /^DPK/.test(p) ? '德邦' : /^STO/.test(p) ? '申通' : /^ZTO/.test(p) ? '中通' : /^[A-Z]{2}\d{9}CN$/.test(p) ? 'EMS' : '';
+  }
+  function findTracking(text) {
+    const m = norm(text).match(TRK);
+    return m ? { no: m[2].toUpperCase(), courier: courierOf(m[2], norm(text)) } : null;
+  }
+
+  // ---------- 商品 ----------
+  const Q = () => re(`[x×*✕✖X]\\s*(\\d{1,4}(?:\\.\\d+)?)\\s*(${UNIT})?(?!\\d)|(\\d{1,4}(?:\\.\\d+)?|[${NUMC}]{1,3})\\s*(${UNIT})(?![装元套钟月A-Za-z])|[+]\\s*(\\d{1,3})(?!\\d)`, 'g');
+  const FILL = /^(?:你好|您好|哈喽|hi|hello|老板娘?|亲爱的|亲|宝子?|姐姐?|哥|麻烦|请|那个?|这个|我们?|想|要|来|买|订|定|拿|下单|再|加上?|帮我?|给|寄|发|送|在吗|在不在|预定|还有?|和|跟|以及|一共|总共|共|需要|下|先|一下|各|ok|嗯|[\s:：,，.。!！~～])+$/i;
+  const LEAD = /^(?:你好|您好|哈喽|在吗|在不在|我?想?下单|想买|买了|订了|拍了|要了|老板娘?|亲爱的|亲[,，\s]|麻烦|我还?想?要|还?想要|还要|需要|要|帮我拿|帮我|给我|再来|再加|还有|以及|下单|买|和|跟|[\s:：,，.。!！~～\-—])+/i;
+  const TAIL = /(?:谢谢老板|谢谢|哦|哈|呢|吧|了|哟|呀|[\s:：,，.。!！~～\-—、])+$/;
+  const clean = s => { let t = s.replace(/\s+/g, ' ').trim(); if (FILL.test(t)) return ''; return t.replace(LEAD, '').replace(TAIL, '').trim(); };
+
+  const NOTE = /地址|发货|先发|再发|^发(?!夹|圈|箍|带|膜|簪|蜡|胶|饰|卡|绳|套|梳)|前发$|^寄|寄到|^送|送到|送货|送$|尽快|快点|快一点|谢|今天|明天|后天|昨天|^周[一二三四五六日末天]|下周|这周|月底|不要|不用|不能|别(?!针|墅)|自提|^急|加急|麻烦|到付|包邮|快递|顺丰|中通|圆通|申通|韵达|极兔|京东|邮政|德邦|已付|付款|付了|转账|微信|支付|收款|好的|可以|吗|么$|呢|什么|多少|怎么|[几哪]|备用|客服|优惠|便宜|有货|没货|一起|分开|轻放|小心|易碎|门口|驿站|前台|柜$|联系|打电话|[?？我你他她您请帮]|哈哈|生日快乐|[了吧哦啊呀嘛]$/;
+  const SPEC = /^[（(【\[]|^(?:[XSML]{1,4}|\d*XL|\d+(?:ml|g|kg|cm|mm|寸|码|号|色|毫升|克))$|^(?:大|中|小|加大|特大|均)[号码]$|^[\u4e00-\u9fa5]{1,5}[色味码]$|^(?:原味|微辣|中辣|特辣|无糖|少糖)$/i;
+  const nounish = t => t.length <= 16 && !NOTE.test(t) && (/[\u4e00-\u9fa5]{2}/.test(t) || /[A-Za-z]{2}/.test(t) || /[\u4e00-\u9fa5]/.test(t) && t.length > 1);
+  // 「身体乳 洗面奶 法枣」→ 三样；颜色、尺码、口味跟着前一样走；英文牌子跟着后一样走
+  function names(text) {
+    const g = [], side = []; let open = false;
+    text.split(/\s+/).filter(Boolean).forEach(w => {
+      const j = w.match(/^(.{2,}?)(?:和|跟|以及|还有)(.{2,})$/), ws = j && nounish(j[1]) && nounish(j[2]) ? [j[1], j[2]] : [w];
+      ws.forEach(t => {
+        t = t.replace(/^(?:还有|还要|再来|再加|以及|加上|外加|另外)(?=.{2,})/, '');
+        if (SPEC.test(t)) { if (g.length) g[g.length - 1] += ' ' + t; else { g.push(t); open = true; } return; }
+        if (open && !NOTE.test(t)) { g[g.length - 1] += ' ' + t; open = /^[A-Za-z0-9.&'\-]+$/.test(t); return; }
+        if (!nounish(t)) { side.push(t); return; }
+        g.push(t); open = /^[A-Za-z0-9.&'\-]+$/.test(t);
+      });
+    });
+    return { g, side };
+  }
+
+  function quantities(seg) {
+    const out = [], r = Q(); let m;
+    while ((m = r.exec(seg))) {
+      if (/[xX]/.test(m[0][0]) && /[A-Za-z]/.test(seg[m.index - 1] || '')) { r.lastIndex = m.index + 1; continue; }
+      const q = cnNum(m[1] || m[3] || m[5]); if (!q) continue;
+      out.push({ i: m.index, e: m.index + m[0].length, q, u: m[2] || m[4] || '' });
+    }
+    return out.filter((a, k) => !(WEIGHT.test(a.u) && out[k + 1] && /^[\s*x×\/]*$/.test(seg.slice(a.e, out[k + 1].i))));
+  }
+  function parseItems(text, opt) {
+    const { known = [], forced = false, title = '' } = opt || {};
+    const items = [], rest = []; let bare = [];
+    let cur = 0; const put = (n, q, u, at) => { const o = items.find(x => x.n === n && x.u === u); if (o) o.q += q; else items.push({ n, q, u, at }); };
+    const add = (n, q, u) => {
+      n = clean(n); if (!n) n = title; if (!n) return false;
+      if (!/\s|和|跟/.test(n)) { put(n, q, u, cur); return true; }
+      const k = names(n.replace(/(\S)(和|跟)(?=\S)/g, '$1$2')); k.side.forEach(x => rest.push(x)); if (!k.g.length) { put(n, q, u, cur); return true; }
+      if (/\s/.test(n)) { const m = opt && opt.first ? 0 : k.g.length - 1; k.g.forEach((x, i) => put(x, i === m ? q : 1, i === m ? u : '', cur)); } else put(n, q, u, cur);
+      return true;
+    };
+    const segs = text.split(/[，,、;；\n\t。!！|]|[+&](?!\s*\d)/).map(s => s.trim()).filter(Boolean);
+    for (const seg of segs) {
+      cur++;
+      const qs = quantities(seg);
+      if (!qs.length) {
+        const m = seg.match(/^(.*[^\d\s.\-—#])\s*(\d{1,2})$/), n = clean(m ? m[1] : seg), k = known.find(x => n && (n === x || n.includes(x)));
+        if (m && +m[2] && n.length >= 2 && n.length <= 20 && (forced || k || re(`[${HAN}]{2}`).test(n))) add(k && n.length > k.length + 4 ? k : n, +m[2], '');
+        else bare.push({ seg, at: cur });
+        continue;
+      }
+      const head = clean(seg.slice(0, qs[0].i));
+      if (head || (!seg.slice(qs[qs.length - 1].e).trim() && qs.length === 1)) {       // 草莓干 2 袋
+        let p = 0;
+        qs.forEach((a, k) => {
+          let n = k ? clean(seg.slice(p, a.i)) : head; p = a.e;
+          if (k && !n) { rest.push(seg.slice(a.i, a.e)); return; }
+          if (/各$/.test(n)) {
+            n = n.replace(/各$/, ''); const all = bare.map(b => clean(b.seg)).filter(b => b.length <= 12).concat(n.split(/[和跟与]/)); bare = [];
+            all.filter(Boolean).forEach(x => add(x, a.q, a.u));
+          } else if (n.length > 24 && / /.test(n)) { const c = n.lastIndexOf(' '); rest.push(n.slice(0, c)); add(n.slice(c + 1), a.q, a.u); }
+          else if (!add(n, a.q, a.u)) rest.push(seg.slice(a.i, a.e));
+        });
+        const t = clean(seg.slice(p)); if (t) bare.push({ seg: t, at: cur });
+      } else {                                                                            // 两盒草莓干
+        const parts = qs.map((a, k) => clean(seg.slice(a.e, k + 1 < qs.length ? qs[k + 1].i : undefined)));
+        const L = parts.length - 1; parts.forEach((x, k) => { if (k < L) parts[k] = x.replace(/(和|跟|与|及|加|还有|以及)$/, ''); });
+        if (L > 0 && !parts[L]) {
+          const c = parts[L - 1].lastIndexOf(' ');
+          if (c > 0) { parts[L] = parts[L - 1].slice(c + 1); parts[L - 1] = parts[L - 1].slice(0, c); }
+          else { add(seg.slice(0, qs[L].i), qs[L].q, qs[L].u); continue; }
+        }
+        parts.forEach((n, k) => { const w = names(n); let name = n; if (w.g.length) { name = w.g[0]; w.side.forEach(x => rest.push(x)); w.g.slice(1).forEach(x => bare.push({ seg: x, at: cur + .5 })); } if (!add(name, qs[k].q, qs[k].u)) rest.push(seg.slice(qs[k].i, qs[k].e)); });
+      }
+    }
+    const left = [];
+    bare.forEach(b => {
+      if (title && !forced) { left.push(b.seg); return; }
+      const w = names(clean(b.seg)); w.g.forEach(x => put(x, 1, '', b.at)); left.push(...(forced && !w.g.length ? (put(clean(b.seg) || b.seg, 1, '', b.at), []) : w.side));
+    });
+    items.sort((a, b) => a.at - b.at).forEach(x => delete x.at);
+    return { items: items.filter(x => x.n), rest: left.concat(rest) };
+  }
+
+  // ---------- 地址 ----------
+  const KEY = '路|街道|街|大道|巷|弄|胡同|村|镇|乡|小区|花园|花苑|大厦|公寓|广场|苑|新村|家园|学校|大学|学院|中学|小学|医院|工业园|科技园|产业园|创业园|宿舍|驿站|校区|社区|园区|开发区|市场|商场|中心';
+  const S1 = re(`(?:${PROV})(?:省|市|壮族自治区|回族自治区|维吾尔自治区|自治区|特别行政区)`);
+  const S2 = re(`(?:${PROV})[${HAN}]{1,8}?(?:市|区|县|州|盟|镇|街道|大道|路|街)`);
+  const S3 = re(`(?:${CITY})(?:市|[${HAN}]{1,8}?(?:区|县|镇|街道|大道|路|街|村))`);
+  const S4 = re(`[${HAN}]{2,4}[市州][${HAN}]{1,6}?(?:区|县|市|镇|街道|大道|路)`);
+  const WEAK = re(`[${HAN}A-Za-z0-9]{2,}(?:${KEY})`), NUMB = /\d+\s*(栋|幢|号楼|单元|室|弄|号院|号)/;
+  const hasUnitQ = s => quantities(s).some(a => a.u || true) && !NUMB.test(s);
+  const strong = s => { if (re(`^(?:${PROV})$`).test(s)) return 0; const v = [S1, S2, S3, S4].map(r => s.search(r)).filter(i => i >= 0); if (!v.length) return -1; const a = s.search(S1), b = s.search(S2), c = s.search(S3); return a >= 0 ? a : b >= 0 ? b : c >= 0 ? c : v[0]; };
+  const weak = s => (WEAK.test(s) || NUMB.test(s)) && !hasUnitQ(s);
+  const cont = s => !hasUnitQ(s) && (weak(s) || /^[A-Za-z]?\d{1,4}[-—–#]\d+/.test(s) || /^[A-Za-z]?\d{2,4}[A-Za-z]?$/.test(s) || /(店|楼下|门口|前台|快递柜|丰巢|自提点|物业|门卫|门岗|超市|[东西南北]门|栋|层|楼|室|座|期|区|市|县|幢)$/.test(s));
+  const detailed = a => /(路|街|大道|巷|弄|村|号|栋|幢|室|楼|苑|小区|园|大厦|广场|公寓|学校|大学|镇|乡)/.test(a.replace(/^.*?(区|县|市)(?=[^区县市]*$)/, ''));
+  const ADDR_FILL = /^(?:请|麻烦|帮我|给我)?(?:寄|发|送|邮|快递)?(?:到|往|去|至)?(?:收货|收件)?(?:地址)?(?:是|在)?[:：\s]*/;
+  const glue = a => a.reduce((s, t) => s + (s && /[A-Za-z0-9]$/.test(s) && /^[A-Za-z0-9]/.test(t) ? ' ' : '') + t, '');
+
+  // ---------- 姓名 ----------
+  const NOTNAME = /^(你好|您好|在吗|谢谢|多谢|下单|老板娘?|亲|麻烦|尽快|地址|订单|包邮|发货|收货|付款|已付|好的|可以|不要|顺丰|中通|圆通|申通|韵达|极兔|京东|邮政|德邦|快递|电话|手机|姓名|商品|数量|备注|谢谢老板|今天|明天|周[一二三四五六日天]|马上|何时|什么时候)/;
+  const GOODISH = /(药|枣|乳|水|露|精|皂|刷|剂|丸|胶|囊|饮|棉|纸|瓶|机|器|架|垫|枕|被|毯|套|玩|偶|卡|册|书|画|花|苗|仁|蜜|液|梳|镜|绳|环|戒|表|壳|线|带|罩|盘|碗|筷|勺|锅|刀|剪|彩|饰|妆|蛋|菜|茶|粉|干|饼|糖|酱|油|米|面|肉|果|汤|酒|奶|粥|豆|瓜|桃|鱼|虾|蟹|包|衣|裤|裙|鞋|帽|袜|杯|盒|贴|霜|膏|巾|龙|桔|榴|糕|酥|脯|片|丝|条|球|灯|笔|本|链|扣)$/;
+  const productish = t => GOODISH.test(t) && !re(`(?:${KEY})`).test(t);
+  function nameScore(t, ctx) {
+    let s = t.replace(/[（(]?收[)）]?$/, ''); s = s.replace(/\[\d{4}\]$/, ''); const recv = /收[)）]?$/.test(t) && s.length >= 2 && s.length <= 6;
+    if (!s || ctx.known.some(k => s.includes(k)) || NOTNAME.test(s) || SPEC.test(s) || /\d/.test(s) || quantities(s).length || strong(s) >= 0) return -99;
+    let v = 0;
+    if (re(`^[${HAN}·]{2,4}$`).test(s)) v = re(`^(${SUR2})[${HAN}]{1,2}$`).test(s) ? 6 : SUR.includes(s[0]) && s.length <= 3 ? 5 : s.length <= 3 ? 1.5 : 1;
+    else if (/^[A-Za-z][A-Za-z .'-]{1,24}$/.test(s)) v = 2.5;
+    else if (s.length <= 8) v = 1; else return -99;
+    if (re(`^[${HAN}]{1,3}(先生|女士|小姐|太太|老师|姐|哥|阿姨|叔|总)$`).test(s) || re(`^[小阿老][${SUR}]$`).test(s) && s !== '小米') v = 6;
+    if (recv) v += 6;
+    if (ctx.nearPhone) v += 3; if (ctx.nearAddr) v += 2; if (ctx.first) v += ctx.numbered ? 5 : .5; if (ctx.alone) v += 1;
+    if (GOODISH.test(s)) v -= 3; if (ctx.beforeQty) v -= 5;
+    return v;
+  }
+
+  // ---------- 标签 ----------
+  const LAB = [
+    ['name', '收货人姓名|收件人姓名|收货人|收件人|姓名|名字|联系人|name'], ['phone', '手机号码|手机号|联系电话|联系方式|电话号码|收件电话|收货电话|手机|电话|phone|mobile|tel'],
+    ['region', '所在地区|省市区|所在地|地区|区域'], ['addr', '详细地址|收货地址|收件地址|邮寄地址|快递地址|地址|address'],
+    ['items', '商品名称|商品信息|商品|产品名称|产品|货品|宝贝|品名|物品|订购|款式|规格|下单|items|item|product'], ['qty', '购买数量|数量|件数|quantity|qty'],
+    ['amt', '订单金额|实付金额|实付款|实付|总金额|总价|合计|共计|金额|付款|价格'], ['note', '买家留言|备注|留言|附言|要求'],
+    ['no', '快递单号|运单号码|运单号|物流单号|单号'], ['cour', '快递公司|物流公司|快递'], ['nick', '微信昵称|微信名|昵称|买家|旺旺|客户'],
+    ['oid', '订单编号|订单号'], ['skip', '收货信息|收件信息|邮政编码|邮编|日期|时间|序号|编号']
+  ];
+  const LABRE = '(' + LAB.map(l => l[1]).join('|') + ')', keyOf = w => LAB.find(l => l[1].split('|').includes(w.toLowerCase()))[0];
+
+  function parseChunk(raw, opt) {
+    const { known = [], title = '', numbered = false, nick = '' } = opt || {};
+    const o = { name: '', phone: '', addr: '', items: [], amt: '', note: '', nick, no: '', courier: '', raw: raw.trim() };
+    const notes = []; let L = {};
+    let s = norm(raw).replace(/^\s*[-=_*~—]{3,}\s*$/gm, '').replace(/\d{4}[-\/年]\d{1,2}[-\/月]\d{1,2}日?(\s+\d{1,2}:\d{2}(:\d{2})?)?/g, ' ');
+    if (numbered) s = s.replace(/^\s*\d{1,3}\s*[.、)．]\s*/, '');
+    // 电话
+    s = s.replace(/(^|[^\d])((?:\+?86[-\s]?)?1[3-9]\d(?:[-\s]?\d{4}){2})(?!\d)((?:\s*(?:-|转|#)\s*|\[)\d{3,4}\]?(?![\d号室栋]))?/g, (m, a, p, ext) => {
+      const n = p.replace(/^\+?86[-\s]?(?=1)/, '').replace(/\D/g, '') + (ext ? '-' + ext.replace(/\D/g, '') : '');
+      if (!o.phone) o.phone = n; else if (n !== o.phone) notes.push('备用电话 ' + n);
+      return a + ` ${PH} `;
+    });
+    // 单号
+    const courWord = COUR.find(c => s.toUpperCase().includes(c));
+    s = s.replace(re(TRK.source, 'g'), (m, a, n) => {
+      if (/^\d{16,}$/.test(n) && !courWord) { if (!has(s, /订单/)) notes.push('编号 ' + n); return a + ' '; }
+      if (!o.no) { o.no = n.toUpperCase(); o.courier = courierOf(n, s); return a + ' '; } return m;
+    });
+    if (!o.phone) s = s.replace(/(^|[^\d])(0\d{2,3}[-\s]?\d{7,8}|\+\d{1,3}[\s-]?\d[\d\s-]{6,13}\d)(?!\d)/, (m, a, p) => { o.phone = p.trim(); return a + ` ${PH} `; });
+    // 金额
+    let total = null, sum = 0, cnt = 0; const unitPrice = [];
+    const money = /([¥￥$]\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:元|块钱|rmb|块(?![\u4e00-\u9fa5])))/gi;
+    s = s.replace(money, (m, _, a, b, idx) => {
+      const v = parseFloat(a || b); if (/块$/.test(m) && v <= 5 && v % 1 === 0 && /[\u4e00-\u9fa5]$/.test(s.slice(0, idx)) && !/(共|总|计|付|款|转|收|你|价|才|要)$/.test(s.slice(0, idx))) return m; const after = s.slice(idx + m.length), before = s.slice(Math.max(0, idx - 6), idx);
+      if (re(`^\\s*(?:[/每一1]\\s*(?:${UNIT})|[x×*X]\\s*\\d)`).test(after)) { const x = after.match(/^\s*[x×*X]\s*(\d+)/); if (x) { sum += v * x[1]; cnt++; return ' '; } unitPrice.push({ v, idx }); return ' \u0002 '; }
+      if (/(共|总|合计|实付|付款|已付|付了|转|收款|小计|合)[^\d]{0,3}$/.test(before)) { total = v; return ' '; }
+      sum += v; cnt++; return ' ';
+    }).replace(re(`\u0002\\s*[/每一1]\\s*(?:${UNIT})`, 'g'), ' ');
+    s = s.replace(/(共计?|合计|总共|一共|实付|已付款?|付了|小计)\s*[:：]?\s*(?=$|[\s,，。;；\n])/gm, ' ');
+    s = s.replace(re(`(?:共计?|合计|总共|一共|总计|实付|已付款?|付了|转了?你?)\\s*[:：]?\\s*(\\d+(?:\\.\\d+)?)(?!\\s*(?:${UNIT}|\\d|\\.))`, 'g'), (m, v) => { if (total == null) total = parseFloat(v); return ' '; }).replace(/(^|[\s,，;；])(转你|转了|转账|已转)(?=$|[\s,，;；])/g, '$1');
+    s = s.replace(/(收件人|收货人|姓名|联系人)(?=[\u4e00-\u9fa5]{2,4}(?:[\s,，;；\u0001]|$))/g, ' $1：').replace(/(电话|手机号?|联系方式)\s*(?=\u0001)/g, ' ');
+    // 标签字段
+    const parts = [], lr = re(`${LABRE}\\s*[:：]\\s*|(?:^|\\n)[ \\t]*${LABRE}[ \\t]+(?=\\S)`, 'gi'); let m, last = 0, cur = null;
+    const flush = end => { const t = s.slice(last, end); if (!cur) parts.push(t); else { const nl = t.indexOf('\n'); (L[cur] = L[cur] || []).push((nl < 0 ? t : t.slice(0, nl)).trim()); if (nl >= 0) parts.push(t.slice(nl)); } };
+    while ((m = lr.exec(s))) { flush(m.index); cur = keyOf(m[1] || m[2]); last = m.index + m[0].length; if (!m[0].length) lr.lastIndex++; }
+    flush(s.length);
+    let free = parts.join('\n');
+    const lab = k => (L[k] || []).filter(Boolean).join(' ').trim();
+    if (lab('nick')) o.nick = lab('nick');
+    if (lab('note')) notes.push(lab('note').split(PH).join(' '));
+    if (lab('amt')) { const v = parseFloat(lab('amt').replace(/[^\d.]/g, '')); if (v) total = v; }
+    if (lab('cour') && !o.courier) o.courier = COUR.find(c => lab('cour').includes(c)) || '';
+    if (/^[A-Za-z][A-Za-z .'-]+$/.test(lab('name').split(PH).join('').trim())) o.name = lab('name').split(PH).join('').trim(); else if (lab('name')) { const t = lab('name').split(/[\s,，;；]+/).filter(Boolean); const i = t.findIndex(x => x !== PH); if (i >= 0) { let n = t.splice(i, 1)[0]; const c = strong(n); if (c > 1) { t.push(n.slice(c)); n = n.slice(0, c); } o.name = n.replace(/[（(]?收[)）]?$/, '') || n; } free = t.join(' ') + '\n' + free; }
+    if (lab('phone')) { const t = lab('phone').split(PH).join(' ').trim(); if (!o.phone && /\d{6,}/.test(t.replace(/[\s-]/g, ''))) o.phone = t; else if (t) free = PH + ' ' + t + '\n' + free; }
+    if (lab('skip')) { const t = lab('skip').replace(/^\d{6}$/, ''); if (t.length > 8) free = t + '\n' + free; }
+    // 拆词
+    let toks = []; const push = (txt, forced) => { txt.split('\n').forEach((ln, li) => { const r = /([^\s,，;；。|\u0001]+|\u0001)/g; let k, prev = 0, first = toks.length; while ((k = r.exec(ln))) { toks.push({ t: k[1], sep: ln.slice(prev, k.index) || '', nl: toks.length === first, phone: k[1] === PH, forced }); prev = k.index + k[1].length; } if (toks.length - first === 1) toks[first].alone = true; }); };
+    if (lab('region') || lab('addr')) push([lab('region'), lab('addr')].filter(Boolean).join(' '), true);
+    push(free);
+    // 地址
+    const addr = []; let prevAddr = false, started = false;
+    for (let i = 0; i < toks.length; i++) {
+      const k = toks[i]; if (k.phone) { continue; }
+      if (/^\d{6}$/.test(k.t) || /^[（(]?收[)）]?$/.test(k.t)) { k.used = 1; continue; }
+      const nm = re(`^(?:[${SUR}][${HAN}]{1,2}|(?:${SUR2})[${HAN}]{1,2})(?:[（(]?收[)）]?)?$`).test(k.t) && !re(`(?:${KEY}|区|县|市|镇)$`).test(k.t);
+      if (k.forced) { if (started && hasUnitQ(k.t) && !weak(k.t)) { prevAddr = false; continue; } if (nm && !o.name && detailed(glue(addr))) { prevAddr = false; continue; } addr.push(k.t); k.used = 1; k.addr = 1; started = prevAddr = true; continue; }
+      const c = k.t.replace(ADDR_FILL, '');
+      if (!started) {
+        let j = strong(c);
+        if (j < 0 && weak(c)) j = 0;
+        if (j >= 0) { const pre = c.slice(0, j).replace(/[（(:：]+$/, ''); k.t = c.slice(j); if (pre) { toks.splice(i, 0, { t: pre.replace(/(寄到|发到|送到|寄往|地址是?|寄|发|送)$/, ''), sep: k.sep, nl: k.nl }); i++; k.sep = ' '; k.nl = false; }
+          addr.push(k.t); k.used = 1; k.addr = 1; started = prevAddr = true; continue; }
+      } else if (!known.some(x => k.t.includes(x)) && ((prevAddr && (cont(k.t) || (!detailed(glue(addr)) && !quantities(k.t).length && !nm && !productish(k.t)))) || (!prevAddr && !nm && weak(k.t)))) { if (!(nm && detailed(glue(addr)))) { addr.push(k.t); k.used = 1; k.addr = 1; prevAddr = true; continue; } }
+      prevAddr = false;
+    }
+    o.addr = glue(addr);
+    // 地址尾巴上粘着商品 / 姓名
+    let g = o.addr.match(re(`^(.*?\\d(?:号|室|栋|楼|座|层))([^\\d]{2,12}(?:\\d+|[${NUMC}])(?:${UNIT}))$`));
+    if (g && !re(KEY).test(g[2])) { o.addr = g[1]; toks.push({ t: g[2], sep: ' ', nl: true }); }
+    // 姓名
+    if (!o.name) {
+      const live = toks.filter(k => k.phone || !k.used || k.addr); let best = null, bv = 3.9;
+      live.forEach((k, i) => { if (k.used || k.phone) return; const a = live[i - 1], b = live[i + 1];
+        const v = nameScore(k.t, { known, numbered, first: i === 0, alone: k.alone, nearPhone: (a && a.phone) || (b && b.phone), nearAddr: (a && a.addr) || (b && b.addr), beforeQty: b && !b.nl && !b.used && !b.phone && !/[，,;；]/.test(b.sep) && ((quantities(b.t)[0] || {}).i === 0 || /^\d{1,2}$/.test(b.t)) && !(numbered && i === 0) });
+        if (v > bv) { bv = v; best = k; } });
+      if (best) { best.used = 1; o.name = best.t.replace(/[（(]?收[)）]?$/, ''); }
+      else { const t = o.addr.match(re(`^(.*(?:号|室|栋|楼|层|座|单元|户|店|园|苑|驿站|\\d))((?:[${SUR}][${HAN}]{1,2}))收?$`)); if (t && !re(`(?:${KEY}|[区楼层座门店])`).test(t[2])) { o.addr = t[1]; o.name = t[2].replace(/收$/, ''); } }
+    } else toks.forEach(k => { if (k.t === o.name) k.used = 1; });
+    // 英文地址
+    if (!o.addr) { const ln = free.split('\n').find(l => /\d/.test(l) && (l.match(/[A-Za-z]{2,}/g) || []).length >= 3); if (ln) { o.addr = ln.split(PH).join(' ').replace(/\s+/g, ' ').trim(); toks.forEach(k => { if (ln.includes(k.t)) k.used = 1; }); } }
+    // 商品
+    const left = toks.filter(k => !k.used && !k.phone && !(FILL.test(k.t) && k.t.length <= 4)).map(k => (k.nl ? '\n' : k.sep || ' ') + k.t).join('');
+    if (lab('items')) o.items = parseItems(lab('items'), { known, forced: true }).items;
+    const r = parseItems(left, { known, title });
+    if (!o.items.length) o.items = r.items; else r.items.forEach(x => notes.push(`${x.n}×${x.q}${x.u}`));
+    if (lab('qty')) { const v = parseFloat(lab('qty')) || cnNum(lab('qty')[0]); if (v && o.items.length === 1) o.items[0].q = v; }
+    unitPrice.forEach((u, i) => { if (o.items.length === unitPrice.length) o.items[i].p = u.v; else if (unitPrice.length === 1 && o.items.length === 1) o.items[0].p = u.v; });
+    if (total == null && o.items.length && o.items.every(x => x.p)) total = o.items.reduce((a, x) => a + x.p * x.q, 0);
+    if (total == null && cnt && !unitPrice.length) total = sum;
+    if (total != null) o.amt = String(Math.round(total * 100) / 100);
+    if (o.nick && !o.name && !o.phone) o.name = o.nick;
+    r.rest.map(clean).filter(x => x && x.length > 1 && !FILL.test(x) && !COUR.includes(x) || (x && COUR.includes(x) && !o.no)).forEach(x => notes.push(x));
+    o.note = notes.filter((x, i) => notes.indexOf(x) === i).join('；');
+    return o;
+  }
+
+  // ---------- 拆成多单 ----------
+  const MOB = /(^|[^\d])(?:\+?86[-\s]?)?1[3-9]\d(?:[-\s]?\d{4}){2}(?!\d)/;
+  const phones = t => (t.match(re(MOB.source, 'g')) || []).length;
+  function split(text, opt) {
+    opt = opt || {};
+    const lines = text.split('\n');
+    // 微信多选复制：昵称 + 时间
+    const H = /^\s*(.{1,20}?)[:：]?\s+(?:\d{2,4}[-\/年]\d{1,2}(?:[-\/月]\d{1,2}日?)?\s+|昨天\s*|今天\s*|星期.\s*)?\d{1,2}:\d{2}(?::\d{2})?\s*$/;
+    if (lines.filter(l => H.test(l) && !phones(l)).length) {
+      const map = []; let cur = { nick: '', t: [] }; map.push(cur);
+      lines.forEach(l => { const m = !phones(l) && l.match(H); if (m) { cur = map.find(x => x.nick === m[1]) || (map.push({ nick: m[1], t: [] }), map[map.length - 1]); } else cur.t.push(l); });
+      const g = map.filter(x => x.t.join('').trim()); 
+      if (g.length > 1) return { chunks: g.map(x => ({ t: x.t.join('\n'), nick: x.nick })) };
+      if (g.length) { const r = split(g[0].t.join('\n'), opt); r.chunks.forEach(c => c.nick = c.nick || g[0].nick); return r; }
+    }
+    // 接龙
+    const N = /^\s*\d{1,3}\s*[.、)．]\s*(?=\S)(?!\d+\s*$)/, idx = lines.map((l, i) => N.test(l) ? i : -1).filter(i => i >= 0);
+    if (idx.length >= 2 && !/接龙/.test(text) && phones(text) < 2) {
+      const f = idx.map(i => lines[i].replace(N, '').trim().split(/\s+/)[0]), good = f.filter(t => productish(t.replace(Q(), '')) || (opt.known || []).some(k => t.includes(k))).length;
+      if (good >= idx.length * .6) return { chunks: [{ t: lines.map(l => l.replace(N, '')).join('\n') }] };
+    }
+    if (idx.length >= 2 || (idx.length && /接龙/.test(text))) {
+      const head = lines.slice(0, idx[0]).filter(l => l.trim() && !/^#?接龙$/.test(l.trim()));
+      const h = (head[0] || '').replace(/#?接龙|团购|今天|今日|[¥￥]\s*[\d.]+.*|[\d.]+\s*(元|块).*/g, '').split(/[，,。!！\s:：]/).map(x => x.trim()).filter(Boolean)[0] || '';
+      return { title: h.slice(0, 16), chunks: idx.map((a, k) => ({ t: lines.slice(a, idx[k + 1]).join('\n'), numbered: true })) };
+    }
+    // 表格
+    const tab = lines.filter(l => /\t/.test(l));
+    if (tab.length >= 2 || (tab.length === 1 && lines.filter(l => l.trim()).length === 1)) {
+      const w = tab[0].split('\t').map(x => x.trim()), keys = w.map(c => { const l = LAB.find(x => x[1].split('|').some(y => c === y || c.replace(/[（(].*/, '') === y)); return l ? l[1].split('|')[0] : null; });
+      if (keys.filter(Boolean).length >= 2) return { chunks: tab.slice(1).map(r => ({ t: r.split('\t').map((c, i) => c.trim() && (keys[i] ? `${keys[i]}：${c.trim()}` : c.trim())).filter(Boolean).join('\n') })) };
+      return { chunks: tab.map(t => ({ t: t.replace(/\t/g, '，') })) };
+    }
+    if (phones(text) < 2) return { chunks: [{ t: text }] };
+    // 空行分段
+    const blocks = text.split(/\n\s*\n+/).filter(b => b.trim());
+    if (blocks.length > 1 && blocks.every(b => phones(b) <= 1)) {
+      const out = []; let wait = '';
+      blocks.forEach(b => {
+        if (phones(b)) { out.push({ t: (wait ? wait + '\n' : '') + b }); wait = ''; }
+        else { const p = out[out.length - 1]; if (p && !wait && !parseChunk(p.t).items.length) p.t += '\n' + b; else wait += (wait ? '\n' : '') + b; }
+      });
+      if (wait && out.length) out[out.length - 1].t += '\n' + wait;
+      return { chunks: out };
+    }
+    if (blocks.length > 1) return { chunks: [].concat(...blocks.map(b => split(b).chunks)) };
+    // 按行
+    const L = lines.filter(l => l.trim()), at = L.map((l, i) => phones(l) ? i : -1).filter(i => i >= 0);
+    if (at.length >= 2) {
+      const labName = re('^\\s*(收货人|收件人|姓名|联系人)'), ns = L.map((l, i) => labName.test(l) ? i : -1).filter(i => i >= 0);
+      const lead = at[0], gap = at[1] - at[0];
+      const starts = ns.length === at.length ? ns : at.map((a, k) => k ? (lead < gap ? a - lead : a) : 0);
+      starts[0] = 0;
+      return { chunks: starts.map((a, k) => ({ t: L.slice(a, starts[k + 1]).join('\n') })) };
+    }
+    return { chunks: [{ t: text }] };
+  }
+
+  // ---------- 总入口 ----------
+  function matchOrder(line, c, pend) {
+    if (c.phone) { const a = pend.filter(o => o.phone && o.phone.slice(0, 11) === c.phone.slice(0, 11)); if (a.length) return a[0]; }
+    const byName = pend.filter(o => o.name && o.name.length >= 2 && line.includes(o.name)); if (byName.length) return byName[0];
+    const t = (line.replace(re(TRK.source, 'g'), ' ').match(/(?:^|\D)(\d{4})(?!\d)/) || [])[1];
+    return t ? pend.find(o => (o.phone || '').slice(0, 11).endsWith(t)) || null : null;
+  }
+  function parse(text, opt) {
+    const { known = [], pending = [] } = opt || {}, s = norm(text).trim();
+    if (!s) return { orders: [], ships: [] };
+    const used = [], ships = [], pend = () => pending.filter(o => !used.includes(o.id));
+    const ship = (line, c, all) => { const o = matchOrder(line, c, pend()); if (o) used.push(o.id); ships.push({ no: c.no, courier: c.courier || courierOf(c.no, all), id: o ? o.id : '', line: line.trim() }); };
+    // 纯单号消息：没有地址，也没有商品
+    if (TRK.test(s) && !/\t/.test(s)) {
+      const whole = parseChunk(s, { known });
+      if (whole.no && !whole.addr) {
+        const ls = s.split('\n').filter(l => l.trim()); let hold = '';
+        ls.forEach(l => { if (TRK.test(l)) { const c = parseChunk(hold + ' ' + l, { known }); c.courier = courierOf(c.no, l) || courierOf(c.no, s); ship(hold + ' ' + l, c, s); hold = ''; } else hold += ' ' + l; });
+        if (hold.trim() && ships.length && !ships[ships.length - 1].id) { const o = matchOrder(hold, parseChunk(hold), pend()); if (o) ships[ships.length - 1].id = o.id; }
+        return { orders: [], ships };
+      }
+    }
+    const sp = split(s, { known }), orders = [];
+    sp.chunks.forEach(c => {
+      if (!c.t.trim()) return;
+      const o = parseChunk(c.t, { known, title: sp.title || '', numbered: c.numbered, nick: c.nick || '' });
+      if (sp.title && !o.items.length && c.numbered) o.items = [{ n: sp.title, q: 1, u: '' }];
+      if (o.no && matchOrder(c.t, o, pend())) { ship(c.t, o, s); return; }
+      if (o.name || o.phone || o.addr || o.items.length || o.note) orders.push(o);
+    });
+    return { orders, ships };
+  }
+  const itemsText = a => (a || []).map(x => `${x.n} ×${x.q}${x.u || ''}`).join('，');
+  function textItems(t) {
+    return norm(t).split(/[，,、;；\n]/).map(x => x.trim()).filter(Boolean).map(x => {
+      const m = x.match(/^(.*?)\s*[×xX*]\s*(\d+(?:\.\d+)?)\s*(\S*)$/); if (m && m[1]) return { n: m[1].trim(), q: +m[2], u: m[3] };
+      const r = parseItems(x, { forced: true }).items[0]; return r || { n: x, q: 1, u: '' };
+    });
+  }
+  return { parse, parseChunk, parseItems, itemsText, textItems, findTracking, courierOf, COUR, norm };
+})();
+</script>
+<script>
+{
+const $ = i => document.getElementById(i), esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const KEY = 'fahuo.v1', DRAFT = 'fahuo.draft', framed = (() => { try { return self !== top; } catch (e) { return true; } })();
+let ok = true, db = { orders: [], prices: {}, bk: 0, bkn: 0 }, st = 'todo', view = 'add', drafts = [], ships = [], limit = 60, tt = 0;
+const read = k => { try { return localStorage.getItem(k); } catch (e) { ok = false; return null; } };
+const write = (k, v) => { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } };
+try { const d = JSON.parse(read(KEY) || 'null'); if (d && Array.isArray(d.orders)) db = Object.assign(db, d); } catch (e) {}
+const persist = () => { if (!write(KEY, JSON.stringify(db))) toast('没存上：手机空间不够，或浏览器禁止存储。请先去「导出」备份'); };
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const two = n => String(n).padStart(2, '0'), day = t => { const d = new Date(t); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };
+const when = t => { const d = new Date(t); return day(t) === day(Date.now()) ? `今天 ${two(d.getHours())}:${two(d.getMinutes())}` : `${d.getMonth() + 1}月${d.getDate()}日`; };
+const num = v => { const n = parseFloat(v); return isFinite(n) ? n : 0; }, r2 = n => Math.round(n * 100) / 100;
+const todo = () => db.orders.filter(o => o.st === 'todo'), find = id => db.orders.find(o => o.id === id);
+function knownGoods() { const m = {}; db.orders.forEach(o => o.items.forEach(x => m[x.n] = (m[x.n] || 0) + 1)); Object.keys(db.prices).forEach(n => m[n] = m[n] || 0); return Object.keys(m).sort((a, b) => m[b] - m[a]); }
+
+// ---------- 提示、复制、导出 ----------
+function toast(msg, undo) {
+  const t = $('toast'); t.textContent = ''; const s = document.createElement('span'); s.textContent = msg; s.style.padding = '8px 10px 8px 0'; t.append(s);
+  if (undo) { const b = document.createElement('button'); b.textContent = '撤销'; b.onclick = () => { t.hidden = true; undo(); }; t.append(b); }
+  t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, undo ? 7000 : 3200);
+}
+async function copy(txt, msg) {
+  let done = false; try { await navigator.clipboard.writeText(txt); done = true; } catch (e) {}
+  if (!done) { const a = document.createElement('textarea'); a.value = txt; a.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px'; ($('dlg').open ? $('dlg') : document.body).append(a); a.focus(); a.select(); try { done = document.execCommand('copy'); } catch (e) {} a.remove(); }
+  toast(done ? msg || '已复制' : '这个浏览器不让复制，请长按文字手动复制'); return done;
+}
+async function give(name, txt, type) {
+  if (framed) return copy(txt, '试用页不能存文件，内容已复制');
+  const blob = new Blob([txt], { type }), f = typeof File === 'function' ? new File([blob], name, { type }) : null;
+  if (f && navigator.canShare && navigator.canShare({ files: [f] }) && matchMedia('(pointer:coarse)').matches) { try { await navigator.share({ files: [f] }); return true; } catch (e) { if (e.name === 'AbortError') return false; } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); toast('已导出 ' + name); return true;
+}
+const label = o => [o.name, o.phone, o.addr].filter(Boolean).join('\n');
+const phoneNice = p => /^\d{11}$/.test(p) ? p.replace(/(\d{3})(\d{4})(\d{4})/, '$1 $2 $3') : p;
+
+// ---------- 识别 ----------
+function price(o) { if (!o.amt && o.items.length && o.items.every(x => num(db.prices[x.n]))) { o.amt = String(r2(o.items.reduce((a, x) => a + num(db.prices[x.n]) * x.q, 0))); o.priced = true; } }
+function recognise() {
+  const v = $('src').value; write(DRAFT, v); $('src').classList.toggle('has', !!v.trim()); $('wipe').hidden = !v; $('sample').hidden = !!v;
+  if (/^\s*\{"app":"fahuo"/.test(v)) { drafts = []; ships = []; restore(v); return; }
+  const r = P.parse(v, { known: knownGoods().filter(n => n.length > 1), pending: todo() });
+  drafts = r.orders.map(o => {
+    if (!o.addr && (o.phone || o.name)) { const h = db.orders.find(x => x.addr && (o.phone ? x.phone === o.phone : x.name === o.name)); if (h) { o.addr = h.addr; o.phone = o.phone || h.phone; o.old = true; o.note = o.note.split('；').filter(x => !/^(还是)?(老|原|上次的?)地址$/.test(x)).join('；'); } }
+    price(o);
+    const key = P.itemsText(o.items); o.dup = db.orders.some(x => Date.now() - x.at < 7 * 864e5 && (o.phone ? x.phone === o.phone : x.name === o.name) && P.itemsText(x.items) === key && x.addr === o.addr);
+    o.on = !o.dup; return o;
+  });
+  ships = r.ships; drawFound();
+}
+const field = (id, k, name, v, o) => { const a = `id="${id}-${k}" data-f="${k}" autocomplete="off" ${o && o.need && !v ? 'placeholder="消息里没写"' : ''}`; return `<label class="f"><span>${name}</span>${o && o.rows ? `<textarea ${a} rows="${o.rows}">${esc(v)}</textarea>` : `<input ${a} ${o && o.mode ? `inputmode="${o.mode}"` : ''} value="${esc(v)}">`}</label>`; };
+const itemRow = x => `<div class="it" data-u="${esc(x.u)}"><input class="n" aria-label="商品名" value="${esc(x.n)}" autocomplete="off"><button type="button" data-step="-1" aria-label="${x.q > 1 ? '减一' : '去掉这样'}">${x.q > 1 ? '−' : '×'}</button><input class="q" aria-label="数量" inputmode="decimal" value="${esc(x.q)}" autocomplete="off">${x.u ? `<span>${esc(x.u)}</span>` : ''}<button type="button" data-step="1" aria-label="加一">+</button></div>`;
+const goodsBox = (id, items) => { const g = knownGoods().slice(0, 8); return `<div class="goodsbox" id="${id}-items"><b>商品</b><div class="rows">${(items.length ? items : [{ n: '', q: 1, u: '' }]).map(itemRow).join('')}</div><div class="chips"><button type="button" data-add>加一样</button>${g.map(n => `<button type="button" data-chip="${esc(n)}">+ ${esc(n)}</button>`).join('')}</div></div>`; };
+const contactOf = o => o.name || o.phone || o.addr;
+function fields(id, o, need) {
+  const c = `<div class="two">${field(id, 'name', '收货人', o.name, { need })}${field(id, 'phone', '电话', o.phone, { need, mode: 'tel' })}</div>${field(id, 'addr', '地址', o.addr, { need, rows: 2 })}`;
+  return goodsBox(id, o.items) + (need && !contactOf(o) ? `<details class="contact"><summary>加收货人和地址（可以不填）</summary>${c}</details>` : c) + `<div class="two">${field(id, 'amt', '金额', o.amt, { mode: 'decimal' })}${field(id, 'note', '备注', o.note)}</div>`;
+}
+function rowsOf(root) { const a = []; root.querySelectorAll('.it').forEach(e => { const n = e.querySelector('.n').value.trim(), q = num(e.querySelector('.q').value) || 1; if (!n) return; const y = a.find(x => x.n === n && x.u === e.dataset.u); y ? y.q += q : a.push({ n, q, u: e.dataset.u }); }); return a; }
+function collect(root) { const o = {}; root.querySelectorAll('[data-f]').forEach(e => o[e.dataset.f] = e.value.trim()); o.items = rowsOf(root); if (o.amt) o.amt = String(num(o.amt.replace(/[^\d.]/g, '')) || ''); return o; }
+// 数量变了，按单价算出来的金额跟着变
+function reprice(root) { const d = root.dataset.i != null && drafts[root.dataset.i], a = root.querySelector('[data-f=amt]'); if (!d || !a || (a.value && !d.priced)) return; const f = { amt: '', items: rowsOf(root) }; price(f); if (f.amt || d.priced) { a.value = f.amt; d.priced = !!f.amt; } }
+// 商品和地址分两次发来时，可以补到同一单
+const partner = o => contactOf(o) && !o.items.length ? todo().filter(x => !contactOf(x)) : o.items.length && !contactOf(o) ? todo().filter(x => !x.items.length && contactOf(x)) : [];
+const brief = o => [o.name, P.itemsText(o.items), o.phone].filter(Boolean).join('，').slice(0, 36) || '没写内容';
+function drawFound() {
+  const n = drafts.length, m = ships.length;
+  if (!n && !m) { $('found').innerHTML = $('src').value.trim() ? '<div class="paper empty" style="margin-top:16px"><p>没认出订单内容。</p><p class="dim">检查一下是不是粘错了，或者点「手动记」。</p></div>' : ''; return; }
+  $('found').innerHTML = (n ? `<h2>认出 ${n} 单，核对一下</h2>` + drafts.map((o, i) => `<div class="paper draft ${o.on ? '' : 'off'}" data-i="${i}"><div class="hd"><span>第 ${i + 1} 单${o.nick && o.nick !== o.name ? `，来自 ${esc(o.nick)}` : ''}</span><label><input type="checkbox" id="on-${i}" data-on="${i}" ${o.on ? 'checked' : ''}>要保存</label></div><div class="in">${o.dup ? '<p class="tip">这单好像记过了，所以先没勾选。</p>' : ''}${o.old ? '<p class="tip">消息里没有地址，填的是这位客人上次的地址。</p>' : ''}${(p => p.length ? `<label class="f"><span>记到哪里</span><select id="into-${i}"><option value="">新记一单</option>${p.slice(0, 20).map((x, k) => `<option value="${x.id}" ${k === 0 && p.length === 1 ? 'selected' : ''}>补到：${esc(brief(x))}</option>`).join('')}</select></label>` : '')(partner(o))}${fields('d' + i, o, true)}</div></div>`).join('') : '')
+    + (m ? `<h2>认出 ${m} 个快递单号</h2>` + ships.map((s, i) => `<div class="paper draft" data-s="${i}"><label class="f"><span>${esc(s.courier || '快递')} ${esc(s.no)}</span><select id="to-${i}" class="${s.id ? '' : 'miss'}"><option value="">选一下是哪单的</option>${todo().map(o => `<option value="${o.id}" ${o.id === s.id ? 'selected' : ''}>${esc(brief(o))}</option>`).join('')}</select></label></div>`).join('') : '')
+    + `<button class="go" id="keep"></button>`;
+  countKeep();
+}
+function countKeep() { const b = $('keep'); if (!b) return; const n = drafts.filter(o => o.on).length, m = ships.filter((s, i) => $('to-' + i) && $('to-' + i).value).length; b.textContent = [n ? `保存 ${n} 单` : '', m ? `标记 ${m} 单已发货` : ''].filter(Boolean).join('，') || '没有要保存的'; b.disabled = !n && !m; b.style.opacity = b.disabled ? .5 : 1; }
+function keep() {
+  const before = JSON.stringify(db), text = $('src').value; let n = 0, m = 0;
+  Array.from(document.querySelectorAll('.draft[data-i]')).forEach(el => { const d = drafts[el.dataset.i]; if (!d.on) return; const f = collect(el), to = $('into-' + el.dataset.i), x = to && find(to.value); if (x) { if (contactOf(x)) x.items = f.items; else ['name', 'phone', 'addr'].forEach(k => x[k] = f[k]); if (f.amt && !x.amt) x.amt = f.amt; if (f.note) x.note = [x.note, f.note].filter(Boolean).join('；'); x.raw = (x.raw + '\n' + d.raw).slice(0, 800); n++; return; } db.orders.unshift({ id: uid(), at: Date.now() - n, st: d.no ? 'sent' : 'todo', no: d.no || '', courier: d.courier || '', sentAt: d.no ? Date.now() : 0, nick: d.nick || '', raw: d.raw.slice(0, 800), ...f }); n++; });
+  ships.forEach((s, i) => { const o = find($('to-' + i).value); if (o) { o.st = 'sent'; o.no = s.no; o.courier = s.courier; o.sentAt = Date.now(); m++; } });
+  persist(); $('src').value = ''; recognise(); drawTop(); scrollTo(0, 0);
+  try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
+  toast([n ? `记好 ${n} 单` : '', m ? `${m} 单已发货` : ''].filter(Boolean).join('，'), () => { db = JSON.parse(before); persist(); $('src').value = text; recognise(); draw(); });
+}
+
+// ---------- 列表 ----------
+function bill(o) {
+  const s = o.st === 'sent';
+  return `<article class="paper bill ${s ? 'sent' : ''}" data-id="${o.id}"><div class="who"><span class="tag" aria-hidden="true">${s ? '发' : '收'}</span><div><strong>${esc(o.name || o.nick) || (o.phone ? '' : '没写收货人')}</strong>${o.phone ? `<span>${esc(phoneNice(o.phone))}</span>` : ''}</div><time>${s ? '发于 ' + when(o.sentAt || o.at) : when(o.at)}</time></div>
+  ${o.addr ? `<p class="addr">${esc(o.addr)}</p>` : ''}<ul>${o.items.map(x => `<li><span>${esc(x.n)}</span><b>×${esc(x.q)}${esc(x.u)}</b></li>`).join('') || '<li class="dim">没写商品</li>'}</ul>
+  ${o.amt || o.note ? `<p class="more">${[o.amt ? '¥' + esc(o.amt) : '', esc(o.note)].filter(Boolean).join('　')}</p>` : ''}${s && o.no ? `<p class="trk">${esc(o.courier || '快递')} ${esc(o.no)}</p>` : ''}
+  <div class="acts">${s ? `<button class="line" data-a="edit">编辑</button><button class="line" data-a="back">退回待发</button><button class="go" data-a="tell">复制发货通知</button>` : `<button class="line" data-a="edit">编辑</button>${contactOf(o) ? '<button class="line" data-a="label">复制地址</button>' : ''}<button class="go" data-a="send">发货</button>`}</div></article>`;
+}
+function drawShip() {
+  const n = todo().length; document.querySelectorAll('[data-st]').forEach(b => { b.setAttribute('aria-pressed', b.dataset.st === st); b.textContent = { todo: `待发 ${n}`, sent: `已发 ${db.orders.length - n}`, all: '全部' }[b.dataset.st]; });
+  const q = $('q').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  let a = db.orders.filter(o => st === 'all' || o.st === st).filter(o => { const t = [o.name, o.phone, o.addr, P.itemsText(o.items), o.note, o.no, o.nick, o.courier].join(' ').toLowerCase(); return q.every(w => t.includes(w)); });
+  a.sort((x, y) => st === 'sent' ? (y.sentAt || y.at) - (x.sentAt || x.at) : y.at - x.at);
+  $('list').innerHTML = (c => st === 'todo' && c > 1 && !q.length ? `<div class="row" style="margin-bottom:12px"><button class="line grow" id="allcopy">复制全部 ${c} 个待发地址</button></div>` : '')(a.filter(o => o.addr).length) + a.slice(0, limit).map(bill).join('') + (a.length > limit ? `<button class="line" id="next" style="width:100%">再显示 ${Math.min(60, a.length - limit)} 单</button>` : '')
+    || `<div class="paper empty"><p>${q.length ? '没搜到。换个词试试。' : st === 'sent' ? '还没有发出的订单。' : '没有待发的订单。'}</p>${q.length ? '' : '<button class="go" data-go="add">去粘贴订单</button>'}</div>`;
+}
+function drawGoods() {
+  const m = {}; db.orders.forEach(o => o.items.forEach(x => { const g = m[x.n] = m[x.n] || { t: {}, s: 0, n: 0 }; if (o.st === 'todo') { g.t[x.u] = (g.t[x.u] || 0) + x.q; g.n += x.q; } else g.s += x.q; }));
+  const a = Object.keys(m).sort((x, y) => m[y].n - m[x].n || m[y].s - m[x].s), max = Math.max(1, ...a.map(k => m[k].n));
+  $('goods').innerHTML = a.map(k => { const g = m[k], t = Object.keys(g.t).map(u => r2(g.t[u]) + u).join(' + '); return `<button class="paper good" data-good="${esc(k)}"><span class="t"><strong>${esc(k)}</strong><b>${esc(t || '0')}</b></span>${g.n ? `<i style="width:${g.n / max * 100}%"></i>` : ''}<small>已发 ${r2(g.s)}　${num(db.prices[k]) ? '单价 ¥' + esc(db.prices[k]) : '点开设单价，以后自动算钱'}</small></button>`; }).join('') || '<div class="paper empty"><p>录单后，这里会按商品汇总要备多少。</p><button class="go" data-go="add">去粘贴订单</button></div>';
+}
+function drawData() {
+  const ym = day(Date.now()).slice(0, 7), a = db.orders.filter(o => day(o.at).startsWith(ym));
+  $('sum').innerHTML = [['本月订单', a.length], ['本月金额', '¥' + r2(a.reduce((s, o) => s + num(o.amt), 0))], ['总订单', db.orders.length]].map(x => `<div><small>${x[0]}</small><b>${x[1]}</b></div>`).join('');
+  const nw = db.orders.length - db.bkn; $('bk').textContent = '数据只存在这台手机里，换手机或删掉它就没了。' + (db.bk ? `上次备份：${when(db.bk)}${nw > 0 ? `，之后又多了 ${nw} 单。` : '。'}` : '还没备份过。');
+}
+function drawTop() { $('tally').innerHTML = `待发 <b>${todo().length}</b> 单`; }
+function draw() { drawTop(); if (view === 'ship') drawShip(); if (view === 'goods') drawGoods(); if (view === 'data') drawData(); }
+function go(v) { view = v; ['add', 'ship', 'goods', 'data'].forEach(k => $('v-' + k).hidden = k !== v); document.querySelectorAll('nav button').forEach(b => b.dataset.v === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')); limit = 60; draw(); scrollTo(0, 0); }
+
+// ---------- 弹窗 ----------
+const dlg = $('dlg'), shut = () => dlg.close();
+function open(html, submit) { dlg.innerHTML = `<form method="dialog">${html}</form>`; dlg.querySelector('form').onsubmit = e => { e.preventDefault(); if (submit() !== false) shut(); }; dlg.showModal ? dlg.showModal() : dlg.setAttribute('open', ''); dlg.scrollTop = 0; }
+dlg.addEventListener('click', e => { if (e.target === dlg || e.target.closest('[data-x]')) shut(); });
+function ask(title, text, yes, fn) { open(`<h2 id="dt">${esc(title)}</h2><p>${esc(text)}</p><div class="row"><button type="button" class="line grow" data-x>取消</button><button class="danger grow">${esc(yes)}</button></div>`, fn); }
+function edit(o) {
+  const nw = !o; o = o || { name: '', phone: '', addr: '', items: [], amt: '', note: '' };
+  open(`<h2 id="dt">${nw ? '手动记一单' : '编辑订单'}</h2>${fields('e', o)}${o.st === 'sent' ? `<div class="two">${field('e', 'courier', '快递公司', o.courier)}${field('e', 'no', '快递单号', o.no)}</div>` : ''}${o.raw ? `<details><summary>看原消息</summary><pre>${esc(o.raw)}</pre></details>` : ''}<div class="row">${nw ? '' : '<button type="button" class="danger" id="del">删除</button>'}<button type="button" class="line grow" data-x>取消</button><button class="go grow">保存</button></div>`, () => {
+    const f = collect(dlg); if (nw) { if (!f.name && !f.phone && !f.addr && !f.items.length) { $('e-name').focus(); return false; } price(f); delete f.priced; db.orders.unshift({ id: uid(), at: Date.now(), st: 'todo', no: '', courier: '', sentAt: 0, nick: '', raw: '', ...f }); } else Object.assign(o, f);
+    persist(); draw(); toast(nw ? '记好 1 单' : '已保存');
+  });
+  if (!nw) $('del').onclick = () => { const i = db.orders.indexOf(o); db.orders.splice(i, 1); persist(); shut(); draw(); toast('已删除', () => { db.orders.splice(i, 0, o); persist(); draw(); }); };
+}
+function send(o) {
+  const g = P.COUR.find(c => (o.note || '').toUpperCase().includes(c)) || '';
+  open(`<h2 id="dt">给 ${esc(o.name || '这单')} 发货</h2><label class="f"><span>快递单号</span><textarea id="s-no" rows="2" autocomplete="off" placeholder="把快递消息整条粘进来也行"></textarea></label><label class="f"><span>快递公司</span><select id="s-co"><option value="">不填</option>${P.COUR.map(c => `<option ${c === g ? 'selected' : ''}>${c}</option>`).join('')}</select></label><div class="row"><button type="button" class="line" data-x>取消</button><button class="go grow" id="s-ok">没单号，直接算已发</button></div>`, () => {
+    const v = $('s-no').value.trim(), t = P.findTracking(v), old = JSON.stringify(o); o.no = t ? t.no : v.replace(/\s+/g, ''); o.courier = $('s-co').value; o.st = 'sent'; o.sentAt = Date.now(); persist(); draw();
+    toast('已发货', () => { Object.assign(o, JSON.parse(old)); persist(); draw(); });
+  });
+  $('s-no').oninput = () => { const v = $('s-no').value.trim(), t = P.findTracking(v); if (t && t.courier) $('s-co').value = t.courier; $('s-ok').textContent = v ? (t ? `用 ${t.no} 发货` : '确认发货') : '没单号，直接算已发'; };
+}
+function good(k) {
+  open(`<h2 id="dt">${esc(k)}</h2><label class="f"><span>商品名（改成已有的名字会合并）</span><input id="g-n" value="${esc(k)}" autocomplete="off"></label><label class="f"><span>单价</span><input id="g-p" inputmode="decimal" value="${esc(db.prices[k] || '')}" autocomplete="off"></label><div class="row"><button type="button" class="line grow" data-x>取消</button><button class="go grow">保存</button></div>`, () => {
+    const n = $('g-n').value.trim() || k, p = num($('g-p').value); if (n !== k) { db.orders.forEach(o => { o.items.forEach(x => { if (x.n === k) x.n = n; }); const m = []; o.items.forEach(x => { const y = m.find(z => z.n === x.n && z.u === x.u); y ? y.q += x.q : m.push(x); }); o.items = m; }); delete db.prices[k]; }
+    if (p) db.prices[n] = p; else delete db.prices[n]; persist(); draw(); toast('已保存');
+  });
+}
+
+// ---------- 导出、备份 ----------
+function csv(a) {
+  const c = v => { let s = String(v == null ? '' : v); if (/^\d{12,}$/.test(s)) s = '\t' + s; else if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+  const h = ['下单日期', '状态', '收货人', '电话', '地址', '商品', '金额', '备注', '快递', '单号', '发货日期'];
+  return '\ufeff' + [h].concat(a.map(o => [day(o.at), o.st === 'sent' ? '已发' : '待发', o.name, o.phone, o.addr, P.itemsText(o.items), o.amt, o.note, o.courier, o.no, o.sentAt ? day(o.sentAt) : ''])).map(r => r.map(c).join(',')).join('\r\n');
+}
+function restore(txt) {
+  let d; try { d = JSON.parse(txt); } catch (e) {} if (!d || d.app !== 'fahuo' || !Array.isArray(d.orders)) { toast('这不是发货小本的备份'); return; }
+  const have = new Set(db.orders.map(o => o.id)), add = d.orders.filter(o => o && o.id && !have.has(o.id)).map(o => ({ id: String(o.id).replace(/[^\w-]/g, ''), at: num(o.at), st: o.st === 'sent' ? 'sent' : 'todo', name: String(o.name || ''), phone: String(o.phone || ''), addr: String(o.addr || ''), items: (Array.isArray(o.items) ? o.items : []).map(x => ({ n: String(x.n), q: num(x.q), u: String(x.u || '') })), amt: String(o.amt || ''), note: String(o.note || ''), no: String(o.no || ''), courier: String(o.courier || ''), sentAt: num(o.sentAt), nick: String(o.nick || ''), raw: String(o.raw || '') }));
+  open(`<h2 id="dt">恢复备份</h2><p>备份里有 ${d.orders.length} 单，其中 ${add.length} 单这台手机上没有。会加进来，现有的不动。</p><div class="row"><button type="button" class="line grow" data-x>取消</button><button class="go grow">恢复</button></div>`, () => { db.orders = db.orders.concat(add).sort((a, b) => b.at - a.at); db.prices = Object.assign({}, d.prices, db.prices); persist(); if ($('src').value) { $('src').value = ''; recognise(); } draw(); toast(`恢复了 ${add.length} 单`); });
+}
+
+// ---------- 事件 ----------
+const SAMPLE = '老板，我要两盒草莓干，一袋芒果干\n林小满，13800000000，广东省深圳市南山区科苑路15号1栋101\n\n收货人：周一鸣\n手机号码：13900000000\n所在地区：浙江省杭州市西湖区\n详细地址：文三路 123号\n商品：草莓干 x3 共89.7元\n备注：周五前发';
+$('src').addEventListener('input', recognise);
+$('paste').onclick = async () => { let t = ''; try { t = await navigator.clipboard.readText(); } catch (e) {} if (!t.trim()) { $('src').focus(); toast('长按上面的框，点「粘贴」'); return; } const v = $('src').value.trim(); if (!v.includes(t.trim())) $('src').value = v ? v + '\n\n' + t : t; recognise(); };
+$('sample').onclick = () => { $('src').value = SAMPLE; recognise(); };
+$('wipe').onclick = () => { $('src').value = ''; recognise(); };
+$('manual').onclick = () => edit();
+$('q').oninput = () => { limit = 60; drawShip(); };
+$('csv').onclick = () => db.orders.length ? give(`发货记录_${day(Date.now())}.csv`, csv(db.orders), 'text/csv') : toast('还没有订单');
+$('csvm').onclick = () => { const m = day(Date.now()).slice(0, 7), a = db.orders.filter(o => day(o.at).startsWith(m)); a.length ? give(`发货记录_${m}.csv`, csv(a), 'text/csv') : toast('本月还没有订单'); };
+$('save').onclick = async () => { if (!db.orders.length) return toast('还没有订单'); if (await give(`发货小本备份_${day(Date.now())}.json`, JSON.stringify({ app: 'fahuo', v: 1, orders: db.orders, prices: db.prices }), 'application/json')) { db.bk = Date.now(); db.bkn = db.orders.length; persist(); drawData(); } };
+$('load').onclick = () => $('file').click();
+$('file').onchange = e => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => restore(String(r.result).replace(/^\ufeff/, '')); r.readAsText(f); e.target.value = ''; };
+$('clr1').onclick = () => { const a = db.orders.filter(o => o.st === 'sent' && Date.now() - (o.sentAt || o.at) > 90 * 864e5); if (!a.length) return toast('没有 90 天前已发的订单'); ask('删除旧订单', `会删除 ${a.length} 单，删了找不回来。`, `删除 ${a.length} 单`, () => { db.orders = db.orders.filter(o => !a.includes(o)); persist(); draw(); toast('已删除'); }); };
+$('clr2').onclick = () => db.orders.length ? ask('全部清空', `会删除全部 ${db.orders.length} 单，删了找不回来。`, '全部删除', () => { db.orders = []; db.bkn = 0; persist(); draw(); toast('已清空'); }) : toast('还没有订单');
+document.addEventListener('change', e => { const t = e.target; if (t.dataset.on) { drafts[t.dataset.on].on = t.checked; t.closest('.draft').classList.toggle('off', !t.checked); countKeep(); } else if (/^to-/.test(t.id)) { t.classList.toggle('miss', !t.value); countKeep(); } });
+document.addEventListener('input', e => { const t = e.target, it = t.closest('.it'); if (it && t.closest('.draft')) reprice(t.closest('.draft')); if (t.dataset.f === 'amt' && t.closest('.draft')) drafts[t.closest('.draft').dataset.i].priced = false; });
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (d.v) return go(d.v); if (d.go) return go(d.go); if (d.st) { st = d.st; limit = 60; return drawShip(); }
+  if (b.id === 'keep') return keep(); if (b.id === 'next') { limit += 60; return drawShip(); } if (b.id === 'allcopy') return copy(todo().filter(o => o.addr).map(label).join('\n\n'), `已复制 ${todo().filter(o => o.addr).length} 个地址`);
+  if (d.good != null) return good(d.good);
+  if (d.chip || 'add' in d) { const g = b.closest('.goodsbox'), rows = g.querySelector('.rows'), hit = d.chip && Array.from(rows.querySelectorAll('.it')).find(e => e.querySelector('.n').value.trim() === d.chip), blank = Array.from(rows.querySelectorAll('.it')).find(e => !e.querySelector('.n').value.trim());
+    if (hit) hit.querySelector('[data-step="1"]').click(); else { if (blank && d.chip) blank.remove(); rows.insertAdjacentHTML('beforeend', itemRow({ n: d.chip || '', q: 1, u: '' })); if (!d.chip) rows.lastElementChild.querySelector('.n').focus(); reprice(g.closest('.draft') || g); } return; }
+  if (d.step) { const it = b.closest('.it'), q = it.querySelector('.q'), root = it.closest('.draft') || it.closest('.goodsbox'), v = r2(num(q.value) + +d.step); if (v <= 0) it.remove(); else { q.value = v; const m = it.querySelector('[data-step="-1"]'); m.textContent = v > 1 ? '−' : '×'; m.setAttribute('aria-label', v > 1 ? '减一' : '去掉这样'); } reprice(root); return; }
+  if (d.a) { const o = find(b.closest('[data-id]').dataset.id); if (!o) return;
+    if (d.a === 'edit') edit(o); if (d.a === 'send') send(o); if (d.a === 'label') copy(label(o), '已复制姓名、电话、地址');
+    if (d.a === 'tell') copy(`你好${o.name ? '，' + o.name : ''}，你的订单已经发货啦。\n${o.items.length ? '商品：' + P.itemsText(o.items) + '\n' : ''}${o.no ? `${o.courier || '快递'}单号：${o.no}\n` : ''}收到后有问题随时找我。`, '已复制，去聊天里粘贴');
+    if (d.a === 'back') { const old = JSON.stringify(o); o.st = 'todo'; o.sentAt = 0; persist(); draw(); toast('已退回待发', () => { Object.assign(o, JSON.parse(old)); persist(); draw(); }); } }
+});
+addEventListener('storage', e => { if (e.key === KEY && e.newValue) { try { db = Object.assign(db, JSON.parse(e.newValue)); draw(); } catch (x) {} } });
+$('demo').hidden = !(framed || !ok);
+if (!ok && !framed) $('demo').textContent = '这个浏览器不让存数据，关掉就没了。换系统自带浏览器或 Chrome 打开。';
+if (!framed && ok && location.protocol === 'https:' && /iP(hone|ad|od)|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 && !navigator.standalone) { $('demo').hidden = false; $('demo').textContent = '先装再用：点浏览器的「分享」，选「添加到主屏幕」，以后从主屏幕图标打开。浏览器里记的单不会带过去。'; }
+$('src').value = read(DRAFT) || ''; recognise(); drawTop();
+}
+</script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})</script>
+</body>
+</html>
